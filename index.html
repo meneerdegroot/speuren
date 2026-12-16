@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Speuren">
+<meta name="theme-color" content="#1d2a1f">
+<title>Speurlogboek</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#f3f1ec;--ink:#151512;--mut:#6b6a63;--pan:#fff;--line:#d9d6ce;--lay:#e0561b;--dog:#1f6fd1;--obj:#f2b705;--ok:#2e8b3d;--bad:#c62828;--head:#1d2a1f}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+header{background:var(--head);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;display:flex;align-items:center;gap:10px}
+header h1{font-size:20px;margin:0;flex:1}
+header button{background:transparent;color:#fff;border:1px solid #ffffff55;border-radius:10px;padding:8px 12px;font-size:15px}
+main{padding:12px 12px calc(env(safe-area-inset-bottom) + 12px)}
+button{font:inherit;cursor:pointer}
+.btn{display:block;width:100%;border:0;border-radius:14px;padding:16px;font-size:19px;font-weight:700;color:#fff;background:var(--head);min-height:58px}
+.btn.lay{background:var(--lay)}.btn.dog{background:var(--dog)}.btn.obj{background:var(--obj);color:#222}.btn.stop{background:var(--bad)}.btn.sec{background:#fff;color:var(--ink);border:2px solid var(--line);font-weight:600}
+.btn:disabled{opacity:.4}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:10px;margin:10px 0}
+.card{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0}
+.list .card{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.mut{color:var(--mut);font-size:14px}
+#map{height:46vh;min-height:260px;border-radius:14px;border:1px solid var(--line);background:#dfe3da}
+.stat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stat div{background:var(--pan);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.stat b{display:block;font-size:22px;line-height:1.1}
+.stat span{font-size:13px;color:var(--mut)}
+.gps{display:inline-block;padding:3px 9px;border-radius:99px;font-size:13px;font-weight:700;color:#fff;background:var(--mut)}
+.gps.g{background:var(--ok)}.gps.m{background:#d08b00}.gps.b{background:var(--bad)}
+label{display:block;font-size:14px;color:var(--mut);margin:8px 0 3px}
+input,select,textarea{width:100%;font:inherit;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+textarea{min-height:80px}
+.big{font-size:40px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums}
+.warn{background:#fff4d6;border-color:#e8c766}
+.bar{height:16px;border-radius:4px;background:var(--line);overflow:hidden;display:flex}
+.bar i{display:block;height:100%}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;margin-top:6px}
+.legend span::before{content:"";display:inline-block;width:18px;height:5px;border-radius:3px;margin-right:6px;vertical-align:middle;background:var(--c)}
+canvas{width:100%;height:120px;display:block}
+.hide{display:none!important}
+.tabs{display:flex;gap:8px;margin-bottom:8px}
+.tabs button{flex:1;padding:8px;border-radius:10px;border:1px solid var(--line);background:#fff}
+.tabs button.on{background:var(--head);color:#fff;border-color:var(--head)}
+</style>
+</head>
+<body>
+<header><h1 id="title">Speurlogboek</h1><button id="back" class="hide">‹ Terug</button></header>
+<main>
+
+<!-- HOME -->
+<section id="vHome">
+  <button class="btn lay" id="newBtn">+ Nieuw spoor uitzetten</button>
+  <div class="card mut" id="tip">Tip: bekijk thuis het trainingsgebied een keer op de kaart (ook Luchtfoto). Dan heb je die kaart in het veld ook zonder bereik. Houd tijdens opnemen het scherm aan en de app op de voorgrond. Als het scherm op slot gaat, stopt GPS.</div>
+  <div class="list" id="list"></div>
+  <div class="row"><button class="btn sec" id="expAll">Back-up (JSON)</button><button class="btn sec" id="impBtn">Back-up terugzetten</button></div>
+  <input type="file" id="impFile" accept=".json,application/json" class="hide">
+</section>
+
+<!-- SESSIE -->
+<section id="vSes" class="hide">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+    <span class="gps" id="gps">GPS: –</span><span class="mut" id="phaseTxt"></span>
+  </div>
+  <div class="tabs" id="mapTabs"><button data-l="osm" class="on">Kaart</button><button data-l="sat">Luchtfoto</button></div>
+  <div id="map"></div>
+  <div class="legend"><span style="--c:var(--lay)">Uitgezet spoor</span><span style="--c:var(--dog)">Joep</span><span style="--c:var(--obj)">Voorwerp</span></div>
+
+  <!-- fase: klaar om te leggen -->
+  <div id="pIdle">
+    <div class="card"><b>Start bij het markeerpaaltje.</b><div class="mut">Wacht tot de GPS groen is (≤ 8 m). Druk op start als je bij het paaltje staat.</div></div>
+    <button class="btn lay" id="layStart">▶ Start spoor (paaltje)</button>
+  </div>
+
+  <!-- fase: leggen -->
+  <div id="pLay" class="hide">
+    <div class="stat"><div><b id="lDist">0 m</b><span>lengte</span></div><div><b id="lTime">0:00</b><span>tijd</span></div><div><b id="lObj">0</b><span>voorwerpen</span></div></div>
+    <div class="row"><button class="btn obj" id="layObj">＋ Voorwerp</button></div>
+    <div class="row"><button class="btn sec" id="layCorner">Hoek</button><button class="btn sec" id="layUndo">Ongedaan</button></div>
+    <button class="btn stop" id="layStop">■ Einde spoor</button>
+  </div>
+
+  <!-- fase: verouderen -->
+  <div id="pAge" class="hide">
+    <div class="card"><div class="mut" style="text-align:center">Spoor ligt al</div><div class="big" id="ageT">0:00</div></div>
+    <div class="card">
+      <label for="fGround">Ondergrond</label>
+      <select id="fGround"><option>Weiland</option><option>Akker (geploegd)</option><option>Akker (stoppel)</option><option>Grasland kort</option><option>Bos</option><option>Heide</option><option>Verharding</option><option>Gemengd</option></select>
+      <div class="row" style="margin:0"><div><label for="fTemp">Temp (°C)</label><input id="fTemp" inputmode="decimal"></div><div><label for="fWind">Wind</label><input id="fWind" placeholder="bv. ZW 3"></div></div>
+      <label for="fWeather">Weer</label>
+      <select id="fWeather"><option>Droog</option><option>Bewolkt</option><option>Motregen</option><option>Regen</option><option>Mist</option><option>Vorst</option><option>Sneeuw</option><option>Zon</option></select>
+    </div>
+    <button class="btn dog" id="runStart">▶ Start met Joep</button>
+  </div>
+
+  <!-- fase: Joep -->
+  <div id="pRun" class="hide">
+    <div class="stat"><div><b id="rDev">–</b><span>afstand tot spoor</span></div><div><b id="rTime">0:00</b><span>tijd</span></div><div><b id="rObj">0/0</b><span>gevonden</span></div></div>
+    <div class="row"><button class="btn obj" id="runObj">✓ Voorwerp gevonden</button></div>
+    <div class="row"><button class="btn sec" id="runUndo">Ongedaan</button></div>
+    <button class="btn stop" id="runStop">■ Einde spoor Joep</button>
+  </div>
+
+  <!-- fase: analyse -->
+  <div id="pDone" class="hide">
+    <div class="stat" id="aStats"></div>
+    <div class="card"><b>Afwijking langs het spoor</b><div class="mut">Afstand van Joep tot het uitgezette spoor (m), van start tot eind. De stippellijn ligt op 5 m.</div><canvas id="devChart"></canvas>
+      <div class="bar" id="devBar" style="margin-top:8px"></div>
+      <div class="legend" id="devLeg"></div>
+    </div>
+    <div class="card"><b>Voorwerpen</b><div id="aObj" class="mut"></div></div>
+    <div class="card">
+      <label for="fScore">Beoordeling (1–10)</label><input id="fScore" inputmode="numeric">
+      <label for="fNotes">Notities</label><textarea id="fNotes" placeholder="Hoe ging het? Hoeken, overschieten, aanwijzen..."></textarea>
+    </div>
+    <div class="row"><button class="btn sec" id="gpxBtn">GPX exporteren</button><button class="btn sec" id="delBtn">Verwijderen</button></div>
+  </div>
+</section>
+
+<!-- dialoog -->
+<div id="dlg" class="hide" style="position:fixed;inset:0;background:#0007;display:flex;align-items:center;justify-content:center;padding:20px;z-index:2000">
+  <div class="card" style="max-width:420px;width:100%"><p id="dlgTxt"></p><div class="row"><button class="btn sec" id="dlgNo">Annuleer</button><button class="btn stop" id="dlgYes">Ja</button></div></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const KEY='speurlog.v1';
+const ACC_MAX=20, ACC_GOOD=8, MIN_STEP=1.0;
+let db=load(), cur=null, watch=null, lastFix=null, wake=null, tick=null;
+let map=null, layers={}, base={};
+
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||{sessions:[]}}catch(e){return{sessions:[]}}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function fmtT(ms){ms=Math.max(0,ms);const s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(r).padStart(2,'0')}
+function fmtD(d){return d<1000?Math.round(d)+' m':(d/1000).toFixed(2)+' km'}
+function dstr(t){const d=new Date(t);return d.toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short'})+' '+d.toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'})}
+
+// --- geometrie (lokale vlakke projectie, ruim voldoende op een paar km) ---
+const R=6371000;
+function proj(o,p){return[(p.lon-o.lon)*Math.PI/180*R*Math.cos(o.lat*Math.PI/180),(p.lat-o.lat)*Math.PI/180*R]}
+function dist(a,b){const[x,y]=proj(a,b);return Math.hypot(x,y)}
+function pathLen(pts){let s=0;for(let i=1;i<pts.length;i++)s+=dist(pts[i-1],pts[i]);return s}
+function distToLine(p,pts){
+  if(!pts.length)return NaN; const o=pts[0];const P=proj(o,p);let best=Infinity;
+  if(pts.length===1)return dist(p,o);
+  for(let i=1;i<pts.length;i++){const A=proj(o,pts[i-1]),B=proj(o,pts[i]);const dx=B[0]-A[0],dy=B[1]-A[1],L=dx*dx+dy*dy;let t=L?((P[0]-A[0])*dx+(P[1]-A[1])*dy)/L:0;t=Math.max(0,Math.min(1,t));const d=Math.hypot(P[0]-A[0]-t*dx,P[1]-A[1]-t*dy);if(d<best)best=d}
+  return best}
+
+// --- views ---
+function show(v){['vHome','vSes'].forEach(x=>$(x).classList.toggle('hide',x!==v));$('back').classList.toggle('hide',v==='vHome')}
+function renderList(){
+  const s=[...db.sessions].sort((a,b)=>b.created-a.created);
+  $('list').innerHTML=s.length?s.map(x=>{
+    const len=x.lay?.pts?.length?fmtD(pathLen(x.lay.pts)):'–';
+    const st=x.phase==='done'?(x.stats?`gem. ${x.stats.mean.toFixed(1)} m · ${x.stats.pct5}% ≤5 m`:'klaar'):({idle:'nieuw',lay:'bezig met leggen',age:'ligt te verouderen',run:'Joep bezig'})[x.phase];
+    return`<div class="card" data-id="${esc(x.id)}"><div><b>${esc(dstr(x.created))}</b><div class="mut">${esc(x.ground||'')} · ${len} · ${esc(st)}</div></div><span>›</span></div>`}).join(''):'<p class="mut">Nog geen sporen. Begin met “Nieuw spoor uitzetten”.</p>';
+  $('list').querySelectorAll('[data-id]').forEach(e=>e.onclick=()=>open(e.dataset.id));
+}
+function home(){stopGPS();clearInterval(tick);cur=null;$('title').textContent='Speurlogboek';renderList();show('vHome')}
+
+function newSession(){
+  const s={id:Date.now().toString(36),created:Date.now(),phase:'idle',lay:{pts:[],items:[]},run:{pts:[],items:[]}};
+  db.sessions.push(s);save();open(s.id);
+}
+function open(id){
+  cur=db.sessions.find(s=>s.id===id);if(!cur)return;
+  $('title').textContent=dstr(cur.created);show('vSes');initMap();
+  ['fGround','fTemp','fWind','fWeather','fScore','fNotes'].forEach(f=>{const k=f.slice(1).toLowerCase();if(cur[k]!=null)$(f).value=cur[k];else if($(f).tagName!=='SELECT')$(f).value=''});
+  setPhase(cur.phase);drawAll(true);
+}
+function setPhase(p){
+  cur.phase=p;save();
+  const m={idle:'pIdle',lay:'pLay',age:'pAge',run:'pRun',done:'pDone'};
+  Object.values(m).forEach(x=>$(x).classList.add('hide'));$(m[p]).classList.remove('hide');
+  $('phaseTxt').textContent={idle:'Klaar om te leggen',lay:'Spoor leggen…',age:'Verouderen',run:'Joep werkt het spoor uit',done:'Analyse'}[p];
+  clearInterval(tick);tick=setInterval(updLive,1000);updLive();
+  if(p==='idle'||p==='lay'||p==='run'||p==='age')startGPS();else stopGPS();
+  if(p==='lay'||p==='run')lockScreen();else unlock();
+  if(p==='done')analyse();
+}
+
+// --- GPS ---
+function startGPS(){
+  if(watch!=null)return;
+  if(!('geolocation' in navigator)){gpsBadge(null,'Geen GPS');return}
+  watch=navigator.geolocation.watchPosition(onFix,e=>gpsBadge(null,e.code===1?'Geen toestemming':'GPS-fout'),{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+}
+function stopGPS(){if(watch!=null)navigator.geolocation.clearWatch(watch);watch=null;unlock()}
+function gpsBadge(acc,txt){const b=$('gps');b.className='gps '+(acc==null?'':acc<=ACC_GOOD?'g':acc<=ACC_MAX?'m':'b');b.textContent=txt||('GPS ± '+Math.round(acc)+' m')}
+function onFix(pos){
+  const c=pos.coords;const p={t:pos.timestamp||Date.now(),lat:c.latitude,lon:c.longitude,acc:Math.round(c.accuracy*10)/10};
+  lastFix=p;gpsBadge(c.accuracy);
+  if(layers.me)layers.me.setLatLng([p.lat,p.lon]).setRadius(Math.max(3,Math.min(c.accuracy,30)));
+  if(!cur)return;
+  const tr=cur.phase==='lay'?cur.lay:cur.phase==='run'?cur.run:null;
+  if(cur.phase==='idle'||cur.phase==='age'){map&&!tr&&layers.me&&(cur.lay.pts.length?0:map.setView([p.lat,p.lon],Math.max(map.getZoom(),18)))}
+  if(!tr||c.accuracy>ACC_MAX)return;
+  const last=tr.pts[tr.pts.length-1];
+  if(last&&dist(last,p)<MIN_STEP&&p.t-last.t<5000)return;
+  if(last&&p.t-last.t>15000)tr.gaps=(tr.gaps||0)+1;
+  tr.pts.push(p);save();drawAll();
+}
+async function lockScreen(){try{if('wakeLock' in navigator&&!wake){wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>wake=null)}}catch(e){}}
+function unlock(){try{wake&&wake.release()}catch(e){}wake=null}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&cur&&(cur.phase==='lay'||cur.phase==='run'))lockScreen()});
+
+// --- acties ---
+function mark(tr,type){
+  const p=lastFix&&Date.now()-lastFix.t<10000?lastFix:tr.pts[tr.pts.length-1];
+  if(!p){flash('Nog geen GPS-positie');return}
+  tr.items.push({t:Date.now(),lat:p.lat,lon:p.lon,acc:p.acc,type});save();drawAll();updLive();
+  try{navigator.vibrate&&navigator.vibrate(80)}catch(e){}
+}
+function flash(t){$('phaseTxt').textContent=t;setTimeout(()=>cur&&setPhase(cur.phase),1500)}
+$('layStart').onclick=()=>{
+  if(!lastFix||lastFix.acc>ACC_MAX){ask('GPS is nog onnauwkeurig'+(lastFix?' (± '+Math.round(lastFix.acc)+' m)':'')+'. Toch starten?',go);return}
+  go();
+  function go(){cur.lay={pts:lastFix?[{...lastFix,t:Date.now()}]:[],items:[],start:Date.now()};if(lastFix)cur.lay.items.push({t:Date.now(),lat:lastFix.lat,lon:lastFix.lon,acc:lastFix.acc,type:'start'});setPhase('lay');drawAll(true)}
+};
+$('layObj').onclick=()=>mark(cur.lay,'voorwerp');
+$('layCorner').onclick=()=>mark(cur.lay,'hoek');
+$('layUndo').onclick=()=>{const i=cur.lay.items;if(i.length&&i[i.length-1].type!=='start'){i.pop();save();drawAll();updLive()}};
+$('layStop').onclick=()=>ask('Einde van het spoor vastleggen?',()=>{if(lastFix&&Date.now()-lastFix.t<10000&&lastFix.acc<=ACC_MAX)cur.lay.pts.push({...lastFix,t:Date.now()});cur.lay.end=Date.now();setPhase('age');drawAll(true)},'Einde');
+$('runStart').onclick=()=>{saveFields();cur.run={pts:[],items:[],start:Date.now()};if(lastFix&&lastFix.acc<=ACC_MAX)cur.run.pts.push({...lastFix,t:Date.now()});setPhase('run');drawAll(true)};
+$('runObj').onclick=()=>mark(cur.run,'gevonden');
+$('runUndo').onclick=()=>{cur.run.items.pop();save();drawAll();updLive()};
+$('runStop').onclick=()=>ask('Joep is klaar? Spoor stoppen en analyseren.',()=>{cur.run.end=Date.now();setPhase('done');drawAll(true)},'Stop');
+$('delBtn').onclick=()=>ask('Dit spoor definitief verwijderen?',()=>{db.sessions=db.sessions.filter(s=>s!==cur);save();home()},'Verwijder');
+$('newBtn').onclick=newSession;$('back').onclick=()=>{if(cur)saveFields();home()};
+['fGround','fTemp','fWind','fWeather','fScore','fNotes'].forEach(f=>$(f).addEventListener('change',saveFields));
+function saveFields(){if(!cur)return;['fGround','fTemp','fWind','fWeather','fScore','fNotes'].forEach(f=>cur[f.slice(1).toLowerCase()]=$(f).value);save()}
+
+function updLive(){
+  if(!cur)return;const now=Date.now();
+  if(cur.phase==='lay'){$('lDist').textContent=fmtD(pathLen(cur.lay.pts));$('lTime').textContent=fmtT(now-cur.lay.start);$('lObj').textContent=cur.lay.items.filter(i=>i.type==='voorwerp').length}
+  if(cur.phase==='age')$('ageT').textContent=fmtT(now-cur.lay.end);
+  if(cur.phase==='run'){$('rTime').textContent=fmtT(now-cur.run.start);
+    const n=cur.lay.items.filter(i=>i.type==='voorwerp').length;$('rObj').textContent=cur.run.items.length+'/'+n;
+    const p=cur.run.pts[cur.run.pts.length-1];if(p){const d=distToLine(p,cur.lay.pts);$('rDev').textContent=Math.round(d)+' m';$('rDev').style.color=d<=3?'var(--ok)':d<=6?'#d08b00':'var(--bad)'}}
+}
+
+// --- kaart ---
+function initMap(){
+  if(!window.L){$('map').innerHTML='<p class="mut" style="padding:20px">Kaart niet geladen (geen internet?). Opnemen werkt wel.</p>';return}
+  if(map){setTimeout(()=>map.invalidateSize(),50);return}
+  map=L.map('map',{zoomControl:true,attributionControl:true,maxZoom:21}).setView([53.2,6.6],13);
+  base.osm=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:21,maxNativeZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+  base.sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:19,attribution:'Esri'});
+  layers.lay=L.polyline([],{color:'#e0561b',weight:5,opacity:.9}).addTo(map);
+  layers.run=L.polyline([],{color:'#1f6fd1',weight:4,opacity:.9}).addTo(map);
+  layers.items=L.layerGroup().addTo(map);
+  layers.me=L.circleMarker([0,0],{radius:6,color:'#fff',weight:2,fillColor:'#111',fillOpacity:.8}).addTo(map);
+  $('mapTabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{$('mapTabs').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));Object.values(base).forEach(l=>map.removeLayer(l));base[b.dataset.l].addTo(map).bringToBack()});
+}
+function drawAll(fit){
+  if(!map||!cur)return;
+  layers.lay.setLatLngs(cur.lay.pts.map(p=>[p.lat,p.lon]));
+  layers.run.setLatLngs(cur.run.pts.map(p=>[p.lat,p.lon]));
+  layers.items.clearLayers();
+  cur.lay.items.forEach((it,i)=>{
+    const st={start:['#e0561b',9,'Start (paaltje)'],voorwerp:['#f2b705',9,'Voorwerp'],hoek:['#fff',6,'Hoek']}[it.type]||['#999',6,it.type];
+    L.circleMarker([it.lat,it.lon],{radius:st[1],color:'#222',weight:2,fillColor:st[0],fillOpacity:1}).bindTooltip(st[2]).addTo(layers.items)});
+  cur.run.items.forEach(it=>L.circleMarker([it.lat,it.lon],{radius:7,color:'#1f6fd1',weight:3,fillColor:'#fff',fillOpacity:1}).bindTooltip('Gevonden door Joep').addTo(layers.items));
+  if(cur.lay.end&&cur.lay.pts.length){const e=cur.lay.pts[cur.lay.pts.length-1];L.circleMarker([e.lat,e.lon],{radius:7,color:'#222',weight:2,fillColor:'#222',fillOpacity:1}).bindTooltip('Einde spoor').addTo(layers.items)}
+  if(fit){const all=[...cur.lay.pts,...cur.run.pts].map(p=>[p.lat,p.lon]);if(all.length>1)map.fitBounds(all,{padding:[30,30],maxZoom:19});else if(lastFix)map.setView([lastFix.lat,lastFix.lon],18)}
+  setTimeout(()=>map.invalidateSize(),50);
+}
+
+// --- analyse ---
+function analyse(){
+  const lay=cur.lay.pts,run=cur.run.pts;
+  if(lay.length<2||run.length<2){$('aStats').innerHTML='<div style="grid-column:1/-1">Te weinig GPS-punten voor een analyse.</div>';return}
+  const dev=run.map(p=>distToLine(p,lay));
+  const mean=dev.reduce((a,b)=>a+b,0)/dev.length, max=Math.max(...dev);
+  const sorted=[...dev].sort((a,b)=>a-b), med=sorted[Math.floor(sorted.length/2)];
+  const b3=dev.filter(d=>d<=3).length,b6=dev.filter(d=>d>3&&d<=6).length,b9=dev.length-b3-b6;
+  const pct=n=>Math.round(n/dev.length*100);
+  const pct5=pct(dev.filter(d=>d<=5).length);
+  const avgAcc=[...lay,...run].reduce((a,p)=>a+p.acc,0)/(lay.length+run.length);
+  const objs=cur.lay.items.filter(i=>i.type==='voorwerp');
+  cur.stats={mean,max,med,pct5,age:cur.run.start-cur.lay.end,acc:avgAcc};save();
+  const S=[[fmtD(pathLen(lay)),'lengte spoor'],[fmtT(cur.run.start-cur.lay.end),'ouderdom bij start'],[fmtT((cur.run.end||Date.now())-cur.run.start),'tijd Joep'],
+    [mean.toFixed(1)+' m','gem. afwijking'],[med.toFixed(1)+' m','mediaan'],[max.toFixed(0)+' m','max. afwijking'],
+    [pct5+'%','binnen 5 m'],[cur.run.items.length+'/'+objs.length,'voorwerpen'],['± '+avgAcc.toFixed(0)+' m','gem. GPS-nauwk.']];
+  $('aStats').innerHTML=S.map(s=>`<div><b>${s[0]}</b><span>${s[1]}</span></div>`).join('');
+  $('devBar').innerHTML=`<i style="width:${pct(b3)}%;background:var(--ok)"></i><i style="width:${pct(b6)}%;background:#d08b00"></i><i style="width:${pct(b9)}%;background:var(--bad)"></i>`;
+  $('devLeg').innerHTML=`<span style="--c:var(--ok)">≤ 3 m: ${pct(b3)}%</span><span style="--c:#d08b00">3–6 m: ${pct(b6)}%</span><span style="--c:var(--bad)">> 6 m: ${pct(b9)}%</span>`;
+  // voorwerpen: per gelegd voorwerp dichtstbijzijnde 'gevonden'-markering
+  $('aObj').innerHTML=objs.length?objs.map((o,i)=>{let best=Infinity;cur.run.items.forEach(f=>best=Math.min(best,dist(o,f)));
+    return`Voorwerp ${i+1}: ${best<=10?'gevonden ('+Math.round(best)+' m van gelegde plek)':'<b style="color:var(--bad)">niet gemarkeerd</b>'}`}).join('<br>'):'Geen voorwerpen gelegd.';
+  drawChart(dev);
+  // afwijkingen > 6 m rood op de kaart
+  if(map){run.forEach((p,i)=>{if(dev[i]>6)L.circleMarker([p.lat,p.lon],{radius:3,stroke:false,fillColor:'#c62828',fillOpacity:.9}).addTo(layers.items)})}
+}
+function drawChart(dev){
+  const c=$('devChart'),w=c.clientWidth||320,h=120,r=devicePixelRatio||1;c.width=w*r;c.height=h*r;const g=c.getContext('2d');g.scale(r,r);
+  const mx=Math.max(10,...dev);const y=v=>h-6-(v/mx)*(h-14);
+  g.strokeStyle='#999';g.setLineDash([4,4]);g.beginPath();g.moveTo(0,y(5));g.lineTo(w,y(5));g.stroke();g.setLineDash([]);
+  g.fillStyle='#6b6a63';g.font='12px sans-serif';g.fillText(Math.round(mx)+' m',4,12);g.fillText('5 m',w-28,y(5)-3);
+  g.strokeStyle='#1f6fd1';g.lineWidth=2;g.beginPath();dev.forEach((d,i)=>{const x=i/(dev.length-1||1)*w;i?g.lineTo(x,y(d)):g.moveTo(x,y(d))});g.stroke();
+}
+
+// --- export ---
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+$('gpxBtn').onclick=()=>{
+  const iso=t=>new Date(t).toISOString(),seg=pts=>pts.map(p=>`<trkpt lat="${p.lat}" lon="${p.lon}"><time>${iso(p.t)}</time></trkpt>`).join('');
+  const wpt=[...cur.lay.items.map(i=>({...i,n:i.type})),...cur.run.items.map(i=>({...i,n:'gevonden'}))].map(i=>`<wpt lat="${i.lat}" lon="${i.lon}"><time>${iso(i.t)}</time><name>${esc(i.n)}</name></wpt>`).join('');
+  const gpx=`<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Speurlogboek" xmlns="http://www.topografix.com/GPX/1/1">${wpt}<trk><name>Uitgezet spoor</name><trkseg>${seg(cur.lay.pts)}</trkseg></trk><trk><name>Joep</name><trkseg>${seg(cur.run.pts)}</trkseg></trk></gpx>`;
+  download('spoor-'+new Date(cur.created).toLocaleDateString('sv-SE')+'.gpx',gpx,'application/gpx+xml')};
+$('expAll').onclick=()=>download('speurlogboek-backup-'+new Date().toLocaleDateString('sv-SE')+'.json',JSON.stringify(db),'application/json');
+$('impBtn').onclick=()=>$('impFile').click();
+$('impFile').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d.sessions))throw 0;const ids=new Set(db.sessions.map(s=>s.id));d.sessions.forEach(s=>{if(!ids.has(s.id))db.sessions.push(s)});save();renderList()}catch(err){ask('Dit bestand is geen geldige back-up.',()=>{},'OK')}e.target.value=''};
+
+// --- dialoog ---
+function ask(txt,yes,yesTxt){$('dlgTxt').textContent=txt;$('dlgYes').textContent=yesTxt||'Ja';$('dlg').classList.remove('hide');$('dlgYes').onclick=()=>{$('dlg').classList.add('hide');yes()};$('dlgNo').onclick=()=>$('dlg').classList.add('hide')}
+
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+// lopende sessie hervatten na herladen
+const open1=db.sessions.find(s=>s.phase==='lay'||s.phase==='run');
+renderList();if(open1)open(open1.id);
+}
+</script>
+</body>
+</html>
